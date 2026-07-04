@@ -3,65 +3,98 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>AudioTrimmer — Demo</title>
+<title>AudioTrimmer Demo</title>
 <script src="https://unpkg.com/vue@3/dist/vue.global.prod.js"></script>
-<script src="./audio-trimmer.js"></script>
+<script src="./scripts/audio-trimmer.js?v=20260704b1"></script>
 <style>
-    :root {
-        --tc-accent: #3b82f6;
-        --tc-line: #475569;
-        --tc-panel-soft: #1e293b;
-        --tc-text: #e2e8f0;
-        --tc-text-muted: #94a3b8;
-    }
-    body { margin: 0; padding: 24px; background: #0f172a; color: var(--tc-text); font-family: system-ui, -apple-system, sans-serif; }
-    .demo-wrap { max-width: 720px; margin: 0 auto; }
-    h1 { font-size: 1.2rem; margin: 0 0 4px; }
-    .hint { color: var(--tc-text-muted); font-size: 0.82rem; margin-bottom: 20px; line-height: 1.6; }
-    .upload-area { border: 2px dashed var(--tc-line); border-radius: 8px; padding: 24px; text-align: center; cursor: pointer; margin-bottom: 16px; transition: border-color .15s; }
-    .upload-area:hover { border-color: var(--tc-accent); }
-    .upload-area label { cursor: pointer; display: block; }
-    .ref-player { width: 100%; margin-bottom: 16px; }
-    .section-title { font-size: 0.9rem; font-weight: 600; margin: 20px 0 6px; }
-    .color-row { display: flex; gap: 12px; flex-wrap: wrap; margin-bottom: 12px; }
-    .color-row label { display: flex; align-items: center; gap: 4px; font-size: 0.76rem; color: var(--tc-text-muted); }
-    .color-row input[type="color"] { width: 28px; height: 28px; border: none; border-radius: 4px; cursor: pointer; background: transparent; }
-    .log { background: var(--tc-panel-soft); border-radius: 6px; padding: 12px; margin-top: 12px; font-family: monospace; font-size: 0.76rem; color: var(--tc-text-muted); max-height: 120px; overflow-y: auto; }
-    .log div { padding: 2px 0; }
-    .event-badge { display: inline-block; padding: 1px 6px; border-radius: 3px; font-size: 0.68rem; margin-right: 6px; }
-    .ev-change { background: rgba(59,130,246,0.2); color: #93c5fd; }
-    .ev-trim { background: rgba(34,197,94,0.2); color: #86efac; }
-    .ev-ready { background: rgba(245,158,11,0.2); color: #fcd34d; }
+    * { box-sizing: border-box; }
+    body { margin: 0; padding: 32px 20px; min-height: 100vh; font-family: system-ui, -apple-system, 'Segoe UI', sans-serif; transition: background .3s, color .3s; }
+
+    body.theme-dark  { background: #0f172a; color: #e2e8f0; --card: #1e293b; --card-soft: #334155; --border: #475569; --text-muted: #94a3b8; }
+    body.theme-light { background: #f1f5f9; color: #1e293b; --card: #ffffff; --card-soft: #f8fafc; --border: #cbd5e1; --text-muted: #64748b; }
+
+    .wrap { max-width: 760px; margin: 0 auto; }
+
+    .header { display: flex; align-items: center; justify-content: space-between; margin-bottom: 24px; }
+    .header h1 { font-size: 1.3rem; margin: 0; }
+    .header .ver { font-size: 0.72rem; color: var(--text-muted); }
+    .theme-btn { padding: 5px 14px; border-radius: 6px; border: 1px solid var(--border); background: var(--card); color: inherit; cursor: pointer; font-size: 0.78rem; }
+    .theme-btn:hover { border-color: #3b82f6; }
+
+    .upload-zone { border: 2px dashed var(--border); border-radius: 10px; padding: 28px; text-align: center; cursor: pointer; transition: border-color .2s; margin-bottom: 20px; }
+    .upload-zone:hover { border-color: #3b82f6; }
+    .upload-zone label { cursor: pointer; font-size: 0.86rem; }
+    .upload-zone .sub { font-size: 0.74rem; color: var(--text-muted); margin-top: 4px; }
+
+    .card { background: var(--card); border: 1px solid var(--border); border-radius: 10px; padding: 16px; margin-bottom: 16px; }
+    .card-title { font-size: 0.82rem; font-weight: 600; margin-bottom: 12px; display: flex; align-items: center; gap: 8px; }
+    .card-title .badge { font-size: 0.64rem; padding: 1px 7px; border-radius: 10px; background: rgba(59,130,252,0.15); color: #60a5fa; }
+
+    .colors { display: flex; gap: 14px; flex-wrap: wrap; }
+    .color-item { display: flex; flex-direction: column; align-items: center; gap: 4px; }
+    .color-item span { font-size: 0.7rem; color: var(--text-muted); }
+    .color-item input[type=color] { width: 36px; height: 36px; border: 1px solid var(--border); border-radius: 8px; cursor: pointer; background: transparent; padding: 2px; }
+
+    .config-bar { display: flex; align-items: center; gap: 16px; flex-wrap: wrap; margin-bottom: 12px; }
+    .config-item { display: flex; align-items: center; gap: 6px; font-size: 0.76rem; color: var(--text-muted); }
+    .config-item input[type=range] { width: 80px; }
+
+    .time-display { display: flex; gap: 20px; align-items: baseline; margin-bottom: 12px; }
+    .time-big { font-size: 1.6rem; font-weight: 700; font-variant-numeric: tabular-nums; color: #3b82f6; }
+    .time-sub { font-size: 0.82rem; color: var(--text-muted); }
+
+    .log-box { background: var(--card-soft); border-radius: 8px; padding: 10px 14px; max-height: 140px; overflow-y: auto; font-family: 'SF Mono', Consolas, monospace; font-size: 0.74rem; }
+    .log-box div { padding: 2px 0; color: var(--text-muted); }
+    .ev { display: inline-block; padding: 0 6px; border-radius: 3px; font-size: 0.64rem; margin-right: 8px; font-weight: 600; }
+    .ev-change { background: rgba(59,130,256,0.18); color: #60a5fa; }
+    .ev-trim   { background: rgba(34,197,94,0.18);  color: #4ade80; }
+    .ev-ready  { background: rgba(245,158,11,0.18); color: #fbbf24; }
+
+    .ref-player { width: 100%; margin-bottom: 14px; height: 36px; }
+    .empty-hint { text-align: center; color: var(--text-muted); font-size: 0.82rem; padding: 40px 0; }
+    .preset-row { display: flex; gap: 6px; flex-wrap: wrap; margin-top: 10px; }
+    .preset-btn { padding: 3px 12px; border-radius: 5px; border: 1px solid var(--border); background: transparent; color: var(--text-muted); cursor: pointer; font-size: 0.72rem; }
+    .preset-btn:hover { border-color: #3b82f6; color: inherit; }
 </style>
 </head>
-<body>
-<div id="app" class="demo-wrap">
-    <h1>AudioTrimmer</h1>
-    <p class="hint">
-        Upload audio → click start/end handles to set region → drag region to move<br>
-        Toolbar on waveform: play / loop / trim / reset
-    </p>
+<body class="theme-dark">
+<div id="app" class="wrap">
 
-    <div class="upload-area">
+    <div class="header">
+        <div>
+            <h1>AudioTrimmer</h1>
+            <span class="ver">v1.0 · standalone Vue 3 waveform trimmer</span>
+        </div>
+        <button class="theme-btn" @click="toggleTheme">{{ theme === 'dark' ? '☀️ 浅色' : '🌙 深色' }}</button>
+    </div>
+
+    <div class="upload-zone" v-show="!audioUrl">
         <label>
-            Select audio file (wav / mp3 / flac)
+            <div>选择音频文件</div>
+            <div class="sub">wav / mp3 / flac / m4a / ogg</div>
             <input type="file" accept="audio/*" @change="onFile" style="display:none">
         </label>
     </div>
 
-    <div class="section-title">Color overrides (optional)</div>
-    <div class="color-row">
-        <label>Accent <input type="color" v-model="cAccent"></label>
-        <label>Muted <input type="color" v-model="cMuted"></label>
-        <label>Background <input type="color" v-model="cBg"></label>
-        <label>Playhead <input type="color" v-model="cPlayhead"></label>
-    </div>
-
     <template v-if="audioUrl">
         <audio :src="audioUrl" controls class="ref-player"></audio>
+
+        <div class="time-display">
+            <span class="time-big">{{ sel.start.toFixed(1) }}–{{ sel.end.toFixed(1) }}s</span>
+            <span class="time-sub">选段 {{ (sel.end - sel.start).toFixed(1) }}s · 总时长 {{ duration.toFixed(1) }}s</span>
+        </div>
+
+        <div class="config-bar">
+            <div class="config-item">
+                波形高度
+                <input type="range" min="48" max="140" step="4" v-model.number="trimHeight">
+                <span style="width:32px">{{ trimHeight }}px</span>
+            </div>
+        </div>
+
         <audio-trimmer
             :src="audioUrl"
-            :height="80"
+            :height="trimHeight"
             :accent-color="cAccent"
             :muted-color="cMuted"
             :bg-color="cBg"
@@ -72,41 +105,126 @@
         </audio-trimmer>
     </template>
 
-    <div class="log">
-        <div v-for="(line, i) in logLines" :key="i" v-html="line"></div>
+    <div class="card" style="margin-top: 16px;">
+        <div class="card-title">颜色定制 <span class="badge">直接传 prop</span></div>
+        <div class="colors">
+            <div class="color-item">
+                <input type="color" v-model="cAccent">
+                <span>accent</span>
+            </div>
+            <div class="color-item">
+                <input type="color" v-model="cMuted">
+                <span>muted</span>
+            </div>
+            <div class="color-item">
+                <input type="color" v-model="cBg">
+                <span>bg</span>
+            </div>
+            <div class="color-item">
+                <input type="color" v-model="cPlayhead">
+                <span>playhead</span>
+            </div>
+        </div>
+        <div class="preset-row">
+            <button class="preset-btn" @click="applyPreset('blue')">蓝</button>
+            <button class="preset-btn" @click="applyPreset('green')">绿</button>
+            <button class="preset-btn" @click="applyPreset('purple')">紫</button>
+            <button class="preset-btn" @click="applyPreset('orange')">橙</button>
+            <button class="preset-btn" @click="applyPreset('red')">红</button>
+        </div>
     </div>
+
+    <div class="card" v-if="logLines.length">
+        <div class="card-title">事件日志</div>
+        <div class="log-box">
+            <div v-for="(line, i) in logLines" :key="i" v-html="line"></div>
+        </div>
+    </div>
+
+    <div v-if="!audioUrl" class="empty-hint">上传音频后显示裁剪控件</div>
 </div>
 
 <script>
+var PRESETS = {
+    blue:   { accent: '#3b82f6', muted: '#475569', bg: '#1e293b', playhead: '#facc15' },
+    green:  { accent: '#22c55e', muted: '#374151', bg: '#111827', playhead: '#fb923c' },
+    purple: { accent: '#a855f7', muted: '#581c87', bg: '#1e1b4b', playhead: '#fde047' },
+    orange: { accent: '#f97316', muted: '#78350f', bg: '#1c1917', playhead: '#22d3ee' },
+    red:    { accent: '#ef4444', muted: '#52525b', bg: '#18181b', playhead: '#a3e635' }
+};
+
 var app = Vue.createApp({
     setup: function () {
         var ref = Vue.ref;
         var audioUrl = ref('');
         var logLines = ref([]);
+        var theme = ref('dark');
+        var trimHeight = ref(80);
+        var duration = ref(0);
+        var sel = ref({ start: 0, end: 0 });
+
         var cAccent = ref('#3b82f6');
         var cMuted = ref('#475569');
         var cBg = ref('#1e293b');
         var cPlayhead = ref('#facc15');
 
+        function toggleTheme() {
+            theme.value = theme.value === 'dark' ? 'light' : 'dark';
+            document.body.className = 'theme-' + theme.value;
+            if (theme.value === 'light') {
+                cMuted.value = '#cbd5e1';
+                cBg.value = '#f8fafc';
+            } else {
+                cMuted.value = '#475569';
+                cBg.value = '#1e293b';
+            }
+        }
+
+        function applyPreset(name) {
+            var p = PRESETS[name]; if (!p) return;
+            cAccent.value = p.accent;
+            cMuted.value = p.muted;
+            cBg.value = p.bg;
+            cPlayhead.value = p.playhead;
+        }
+
         function log(badge, text) {
             logLines.value.unshift(
-                '<span class="event-badge ' + badge + '">' + badge.replace('ev-', '').toUpperCase() + '</span>' + text
+                '<span class="ev ' + badge + '">' + badge.replace('ev-', '').toUpperCase() + '</span>' + text
             );
         }
+
         function onFile(e) {
             var f = e.target.files[0]; if (!f) return;
             if (audioUrl.value) URL.revokeObjectURL(audioUrl.value);
             audioUrl.value = URL.createObjectURL(f);
             logLines.value = [];
-            log('ev-ready', 'Loaded: ' + f.name);
+            sel.value = { start: 0, end: 0 };
+            duration.value = 0;
+            log('ev-ready', '文件: ' + f.name);
         }
-        function onReady(d)  { log('ev-ready',  'Decoded, duration ' + d.duration.toFixed(2) + 's'); }
-        function onChange(v) { log('ev-change', 'Selection: ' + v.start.toFixed(2) + 's – ' + v.end.toFixed(2) + 's (' + (v.end - v.start).toFixed(2) + 's)'); }
-        function onTrim(v)   { log('ev-trim',   'Trim: ' + v.start.toFixed(2) + 's – ' + v.end.toFixed(2) + 's'); }
+
+        function onReady(d) {
+            duration.value = d.duration;
+            sel.value = { start: 0, end: d.duration };
+            log('ev-ready', '解码完成 · ' + d.duration.toFixed(2) + 's');
+        }
+
+        function onChange(v) {
+            sel.value = { start: v.start, end: v.end };
+            log('ev-change', v.start.toFixed(2) + 's – ' + v.end.toFixed(2) + 's (' + (v.end - v.start).toFixed(2) + 's)');
+        }
+
+        function onTrim(v) {
+            log('ev-trim', '裁剪 ' + v.start.toFixed(2) + 's – ' + v.end.toFixed(2) + 's');
+        }
 
         return {
             audioUrl: audioUrl, logLines: logLines,
+            theme: theme, trimHeight: trimHeight,
+            duration: duration, sel: sel,
             cAccent: cAccent, cMuted: cMuted, cBg: cBg, cPlayhead: cPlayhead,
+            toggleTheme: toggleTheme, applyPreset: applyPreset,
             onFile: onFile, onReady: onReady, onChange: onChange, onTrim: onTrim
         };
     }

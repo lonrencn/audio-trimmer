@@ -1,51 +1,21 @@
 /**
- * AudioTrimmer — standalone Vue 3 waveform trimmer component.
- *
- * Usage:
- *   <audio-trimmer :src="url" @change="fn" @trim="fn"></audio-trimmer>
+ * AudioTrimmer — standalone Vue 3 waveform trimmer component.  v1.1
  *
  * Props:
  *   src           — audio URL (String)
  *   height        — canvas height px (Number, default 72)
- *   accentColor   — selected bars, handles, borders, active button (CSS var name or direct value)
+ *   accentColor   — selected bars, handles, borders, active button
  *   mutedColor    — unselected bars, canvas border
  *   bgColor       — canvas background
- *   playheadColor — playhead line + playing-icon tint (default #facc15)
+ *   playheadColor — playhead line + playing-icon tint
+ *   Color props accept "--var-name" or "#hex" or "rgb(...)".
  *
- *   Color props accept EITHER a CSS variable name ("--tc-accent") OR a
- *   direct value ("#3b82f6", "rgb(59,130,252)").  When omitted the
- *   component auto-detects --tc-accent / --unitale-accent / etc.
+ * Emits: @ready {duration} · @change {start,end} (throttled 500ms) · @trim {start,end}
  *
- * Emits:
- *   @ready  { duration }
- *   @change { start, end }   — throttled 500 ms during drag, final emit on release
- *   @trim   { start, end }   — pre-zoom values (seconds)
- *
- * External styling hooks (all overridable via CSS):
- *   .at-root                — root container; carries --at-accent / --at-muted / --at-bg / --at-playhead
- *   .at-canvas-wrap         — waveform container
- *   .at-canvas              — <canvas> element
- *   .at-toolbar             — left floating button bar (play / loop / trim)
- *   .at-toolbar-right       — right floating button bar (reset)
- *   .at-tool-btn            — shared button base class
- *   .at-btn-play[data-action="play"]   .at-tool-btn.playing
- *   .at-btn-loop[data-action="loop"]   .at-tool-btn.active
- *   .at-btn-trim[data-action="trim"]
- *   .at-btn-reset[data-action="reset"]
- *   .at-handle-zone         — invisible start/end handle click targets
- *   .at-info / .at-time / .at-dur / .at-status / .at-loading
- *
- * Interaction model:
- *   1. Click start/end handle → setting mode, dashed line follows cursor
- *   2. Click on waveform → sets point; if beyond opposite handle, both snap
- *   3. Click outside component → cancels, reverts
- *   4. Idle: drag within selection → moves entire region
- *   5. Trim button → zooms selected region to full width
- *   6. Reset button → restores full audio view
- *   7. Play button → plays selection once
- *   8. Loop button → plays selection on repeat
- *
- * Requires: Vue 3 global build already loaded on the page.
+ * CSS hooks: .at-root .at-canvas-wrap .at-canvas .at-toolbar .at-toolbar-right
+ *   .at-tool-btn .at-btn-play[data-action=play] .at-btn-loop[data-action=loop]
+ *   .at-btn-trim[data-action=trim] .at-btn-reset[data-action=reset]
+ *   .at-handle-zone .at-info .at-time .at-dur .at-status
  */
 (function () {
     'use strict';
@@ -57,43 +27,33 @@
     var ICON_TRIM  = '<svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="6" cy="6" r="3"/><circle cx="6" cy="18" r="3"/><line x1="20" y1="4" x2="8.12" y2="15.88"/><line x1="14.47" y1="14.48" x2="20" y2="20"/><line x1="8.12" y1="8.12" x2="12" y2="12"/></svg>';
     var ICON_RESET = '<svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="15 3 21 3 21 9"/><polyline points="9 21 3 21 3 15"/><line x1="21" y1="3" x2="14" y2="10"/><line x1="3" y1="21" x2="10" y2="14"/></svg>';
 
-    /* ── CSS injection (once) ── */
-    if (!document.getElementById('at-styles')) {
+    /* ── CSS injection — ALWAYS replace to defeat stale cache ── */
+    (function () {
+        var old = document.getElementById('at-styles');
+        if (old) old.remove();
         var st = document.createElement('style');
         st.id = 'at-styles';
         st.textContent = [
-            '/* ===== AudioTrimmer base styles — override freely ===== */',
             '.at-root{width:100%;font-family:inherit;font-size:0.8rem;color:inherit;',
             '  --at-accent:#3b82f6;--at-muted:#475569;--at-bg:#1e293b;--at-playhead:#facc15;}',
-            '',
-            '/* ── Canvas wrap ── */',
             '.at-canvas-wrap{position:relative;width:100%;border-radius:8px;overflow:hidden;',
             '  border:1px solid var(--at-muted);background:var(--at-bg);}',
             '.at-canvas{display:block;width:100%;height:100%;}',
-            '',
-            '/* ── Toolbar (floating on waveform) ── */',
             '.at-toolbar{position:absolute;top:6px;left:6px;display:flex;gap:2px;z-index:20;',
-            '  background:rgba(0,0,0,0.4);backdrop-filter:blur(8px);-webkit-backdrop-filter:blur(8px);',
+            '  background:rgba(0,0,0,0.42);backdrop-filter:blur(8px);-webkit-backdrop-filter:blur(8px);',
             '  border-radius:7px;padding:3px;}',
             '.at-toolbar-right{position:absolute;top:6px;right:6px;z-index:20;',
-            '  background:rgba(0,0,0,0.4);backdrop-filter:blur(8px);-webkit-backdrop-filter:blur(8px);',
+            '  background:rgba(0,0,0,0.42);backdrop-filter:blur(8px);-webkit-backdrop-filter:blur(8px);',
             '  border-radius:7px;padding:3px;}',
-            '',
-            '/* ── Buttons ── */',
             '.at-tool-btn{width:26px;height:26px;border-radius:5px;border:none;background:transparent;',
-            '  color:rgba(255,255,255,0.75);cursor:pointer;display:flex;align-items:center;justify-content:center;',
-            '  transition:background .15s,color .15s,transform .1s;padding:0;}',
-            '.at-tool-btn:hover{background:rgba(255,255,255,0.15);color:#fff;}',
+            '  color:rgba(255,255,255,0.78);cursor:pointer;display:flex;align-items:center;justify-content:center;',
+            '  transition:background .15s,color .15s,transform .1s;padding:0;line-height:1;}',
+            '.at-tool-btn:hover{background:rgba(255,255,255,0.18);color:#fff;}',
             '.at-tool-btn:active{transform:scale(0.92);}',
             '.at-tool-btn.active{background:var(--at-accent);color:#fff;}',
             '.at-tool-btn.playing{color:var(--at-playhead);}',
-            '.at-tool-btn.playing:hover{filter:brightness(1.2);}',
-            '',
-            '/* ── Handle click zones (invisible, capture clicks) ── */',
             '.at-handle-zone{position:absolute;top:0;width:24px;height:100%;z-index:15;cursor:pointer;}',
-            '.at-handle-zone:hover{background:rgba(255,255,255,0.04);}',
-            '',
-            '/* ── Info bar ── */',
+            '.at-handle-zone:hover{background:rgba(255,255,255,0.05);}',
             '.at-info{display:flex;align-items:center;gap:10px;margin-top:6px;flex-wrap:wrap;}',
             '.at-time{font-weight:600;}',
             '.at-dur{opacity:0.6;}',
@@ -102,7 +62,7 @@
             ''
         ].join('\n');
         document.head.appendChild(st);
-    }
+    })();
 
     var AudioTrimmer = {
         name: 'AudioTrimmer',
@@ -118,7 +78,7 @@
         setup: function (props, ctx) {
             var emit = ctx.emit;
             var V = Vue;
-            var ref = V.ref, computed = V.computed, watch = V.watch, onMounted = V.onMounted, onBeforeUnmount = V.onBeforeUnmount, nextTick = V.nextTick;
+            var ref = V.ref, computed = V.computed, watch = V.watch, watchEffect = V.watchEffect, onMounted = V.onMounted, onBeforeUnmount = V.onBeforeUnmount, nextTick = V.nextTick;
 
             /* ── State ── */
             var duration  = ref(0);
@@ -131,13 +91,13 @@
             var mode      = ref('idle');
             var hoverPx   = ref(-1);
 
-            /* playback */
             var isPlaying  = ref(false);
             var isLooping  = ref(false);
             var playheadPx = ref(-1);
             var rafId      = null;
 
-            /* throttle */
+            /* throttle — 500ms */
+            var THROTTLE_MS = 500;
             var lastChangeT = 0;
             var snapStart = 0, snapEnd = 1;
             var dragAnchor = 0, dragOrigS = 0, dragOrigE = 0;
@@ -149,7 +109,6 @@
 
             /* ═══════════════════════════════════════════════
              *  Color resolution
-             *  Priority: prop → prop-as-CSS-var → fallback CSS vars → hard default
              * ═══════════════════════════════════════════════ */
             function readVar(varName) {
                 var el = rootEl.value || document.documentElement;
@@ -175,8 +134,7 @@
                 return hardFallback;
             }
 
-            /* Resolved colors — also set as CSS custom properties on .at-root */
-            var resolved = {
+            var COLORS = {
                 accent:   function () { return resolveClr(props.accentColor,   ['--tc-accent', '--unitale-accent'], '#3b82f6'); },
                 muted:    function () { return resolveClr(props.mutedColor,    ['--tc-line', '--unitale-border'], '#475569'); },
                 bg:       function () { return resolveClr(props.bgColor,       ['--tc-panel-soft', '--unitale-bg-inset'], '#1e293b'); },
@@ -185,11 +143,17 @@
 
             var rootStyle = computed(function () {
                 return {
-                    '--at-accent':   resolved.accent(),
-                    '--at-muted':    resolved.muted(),
-                    '--at-bg':       resolved.bg(),
-                    '--at-playhead': resolved.playhead()
+                    '--at-accent':   COLORS.accent(),
+                    '--at-muted':    COLORS.muted(),
+                    '--at-bg':       COLORS.bg(),
+                    '--at-playhead': COLORS.playhead()
                 };
+            });
+
+            /* watchEffect — redraw when any color prop changes */
+            watchEffect(function () {
+                void props.accentColor; void props.mutedColor; void props.bgColor; void props.playheadColor;
+                nextTick(draw);
             });
 
             /* ═══════════════════════════════════════════════
@@ -233,15 +197,15 @@
                 ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
                 ctx.clearRect(0, 0, w, h);
 
-                var accent   = resolved.accent();
-                var muted    = resolved.muted();
-                var bg       = resolved.bg();
-                var playhead = resolved.playhead();
+                var accent   = COLORS.accent();
+                var muted    = COLORS.muted();
+                var bg       = COLORS.bg();
+                var playhead = COLORS.playhead();
 
                 ctx.fillStyle = bg;
                 ctx.fillRect(0, 0, w, h);
 
-                /* Effective selection (preview in setting mode) */
+                /* Effective selection (setting-mode preview) */
                 var eS = selStart.value, eE = selEnd.value;
                 if (mode.value === 'setting-start' && hoverPx.value >= 0) {
                     var hp = viewStart.value + (hoverPx.value / w) * (viewEnd.value - viewStart.value);
@@ -261,7 +225,6 @@
                 for (var i = 0; i < barCount; i++) {
                     var bcx = i * barW + barW / 2;
                     var selected = bcx >= sx && bcx <= ex;
-
                     var pA = vs + (i / barCount) * (ve - vs);
                     var pB = vs + ((i + 1) / barCount) * (ve - vs);
                     var iA = Math.floor(pA * pLen);
@@ -288,7 +251,7 @@
                 /* Selection border lines */
                 ctx.strokeStyle = accent;
                 ctx.lineWidth = 1;
-                ctx.globalAlpha = 0.35;
+                ctx.globalAlpha = 0.4;
                 if (mode.value !== 'setting-start') { ctx.beginPath(); ctx.moveTo(sx, 0); ctx.lineTo(sx, h); ctx.stroke(); }
                 if (mode.value !== 'setting-end')   { ctx.beginPath(); ctx.moveTo(ex, 0); ctx.lineTo(ex, h); ctx.stroke(); }
                 ctx.globalAlpha = 1;
@@ -443,7 +406,7 @@
                 selStart.value = ns;
                 selEnd.value = ns + width;
                 draw();
-                fireChange(false);
+                fireChange(false);   /* throttled */
             }
 
             function onDocUp() {
@@ -452,7 +415,7 @@
                     document.removeEventListener('mousemove', onDocMove);
                     document.removeEventListener('mouseup', onDocUp);
                     draw();
-                    fireChange(true);
+                    fireChange(true);    /* always emit final value */
                 }
             }
 
@@ -472,8 +435,7 @@
              *  Trim / Reset
              * ═══════════════════════════════════════════════ */
             function doTrim() {
-                var payload = { start: selStartSec.value, end: selEndSec.value };
-                emit('trim', payload);
+                emit('trim', { start: selStartSec.value, end: selEndSec.value });
                 viewStart.value = selStart.value;
                 viewEnd.value = selEnd.value;
                 selStart.value = viewStart.value;
@@ -549,11 +511,12 @@
             }
 
             /* ═══════════════════════════════════════════════
-             *  Throttled change emit
+             *  Throttled @change — max once per 500ms during drag,
+             *  force=true bypasses throttle (handle set, drag end, etc.)
              * ═══════════════════════════════════════════════ */
             function fireChange(force) {
                 var now = Date.now();
-                if (force || now - lastChangeT >= 500) {
+                if (force || (now - lastChangeT) >= THROTTLE_MS) {
                     lastChangeT = now;
                     emit('change', { start: selStartSec.value, end: selEndSec.value });
                 }
@@ -605,14 +568,11 @@
         template: [
             '<div ref="rootEl" class="at-root" :style="rootStyle">',
             '  <audio ref="audioEl" :src="src" preload="metadata" style="display:none"></audio>',
-            '',
             '  <div v-if="isLoading" class="at-loading" :style="{ height: canvasH + \'px\' }">解码音频中…</div>',
             '  <div v-else class="at-canvas-wrap" :style="{ height: canvasH + \'px\' }">',
             '    <canvas ref="canvasEl" class="at-canvas"',
             '      @mousedown="onCanvasDown" @mousemove="onCanvasMove" @mouseleave="onCanvasLeave"',
             '      :style="{ cursor: mode === \'setting-start\' || mode === \'setting-end\' ? \'crosshair\' : (mode === \'dragging\' ? \'grabbing\' : \'default\') }"></canvas>',
-            '',
-            '    <!-- Toolbar: play / loop / trim -->',
             '    <div class="at-toolbar">',
             '      <button class="at-tool-btn at-btn-play" data-action="play"',
             '        :class="{ playing: isPlaying || isLooping }"',
@@ -626,15 +586,11 @@
             '        title="裁剪选段（放大到全宽）"',
             '        @click="doTrim" v-html="ICON_TRIM"></button>',
             '    </div>',
-            '',
-            '    <!-- Reset (only when zoomed) -->',
             '    <div v-if="isZoomed" class="at-toolbar-right">',
             '      <button class="at-tool-btn at-btn-reset" data-action="reset"',
             '        title="重置视图"',
             '        @click="resetView" v-html="ICON_RESET"></button>',
             '    </div>',
-            '',
-            '    <!-- Handle click zones -->',
             '    <div v-show="mode === \'idle\'" class="at-handle-zone"',
             '      :style="{ left: selStartVP + \'%\', transform: \'translateX(-50%)\' }"',
             '      @mousedown.stop="clickStartHandle" title="点击设置起点"></div>',
@@ -642,8 +598,6 @@
             '      :style="{ left: selEndVP + \'%\', transform: \'translateX(-50%)\' }"',
             '      @mousedown.stop="clickEndHandle" title="点击设置终点"></div>',
             '  </div>',
-            '',
-            '  <!-- Info bar -->',
             '  <div class="at-info">',
             '    <span class="at-time">{{ selStartSec.toFixed(1) }}s – {{ selEndSec.toFixed(1) }}s</span>',
             '    <span class="at-dur">({{ selLenSec.toFixed(1) }}s)</span>',
@@ -655,7 +609,6 @@
         ].join('\n')
     };
 
-    /* ── Export ── */
     if (typeof window !== 'undefined') {
         window.AudioTrimmer = AudioTrimmer;
     }
